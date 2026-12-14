@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>価格比較</title>
+  <style>
+    :root {
+      --bg-night: #090d16;
+      --bg-panel: #131b2e;
+      --gold: #f5d061;
+      --gold-glow: rgba(245, 208, 97, 0.5);
+      --cyan: #64dfdf;
+      --cyan-glow: rgba(100, 223, 223, 0.4);
+      --text-main: #f0f4f8;
+      --text-muted: #8a9bb8;
+      --key-bg: #1e293b;
+      --key-shadow: #0b101b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+
+    body {
+      background: radial-gradient(circle at 50% 20%, #17233c 0%, var(--bg-night) 80%);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 背景の星空アニメーション */
+    .stars {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image: 
+        radial-gradient(1.5px 1.5px at 20px 30px, #ffffff, rgba(0,0,0,0)),
+        radial-gradient(1px 1px at 40px 70px, rgba(255,255,255,0.8), rgba(0,0,0,0)),
+        radial-gradient(2px 2px at 90px 40px, var(--gold), rgba(0,0,0,0)),
+        radial-gradient(1.5px 1.5px at 160px 120px, #ffffff, rgba(0,0,0,0)),
+        radial-gradient(1px 1px at 230px 80px, var(--cyan), rgba(0,0,0,0));
+      background-repeat: repeat;
+      background-size: 250px 250px;
+      opacity: 0.6;
+      z-index: 0;
+    }
+
+    /* ヘッダー */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px 2px;
+      z-index: 1;
+    }
+    header h1 {
+      font-size: 0.95rem;
+      letter-spacing: 0.14em;
+      color: var(--gold);
+      text-shadow: 0 0 10px var(--gold-glow);
+      font-weight: 600;
+    }
+
+    /* 比較対象追加ボタン */
+    .add-btn {
+      background: rgba(100, 223, 223, 0.12);
+      border: 1px solid rgba(100, 223, 223, 0.5);
+      color: var(--cyan);
+      font-size: 0.78rem;
+      font-weight: bold;
+      padding: 5px 10px;
+      border-radius: 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      box-shadow: 0 0 10px rgba(100, 223, 223, 0.15);
+      transition: transform 0.1s, background 0.2s;
+    }
+    .add-btn:active {
+      transform: scale(0.95);
+      background: rgba(100, 223, 223, 0.25);
+    }
+    .add-btn:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    /* 天秤エリア */
+    .scale-stage {
+      position: relative;
+      height: 175px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+      margin: 0 10px;
+    }
+
+    /* 判定メッセージバッジ */
+    .result-badge {
+      background: rgba(19, 27, 46, 0.85);
+      border: 1px solid rgba(245, 208, 97, 0.3);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+      min-height: 28px;
+      max-width: 95%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(0,0,0,0.5);
+      transition: all 0.3s ease;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .result-badge.win {
+      border-color: var(--gold);
+      color: var(--gold);
+      box-shadow: 0 0 15px var(--gold-glow);
+      font-weight: bold;
+    }
+
+    /* 天秤の構造 */
+    .scale-container {
+      position: relative;
+      width: 320px;
+      height: 132px;
+    }
+
+    .pillar {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 4px;
+      height: 100px;
+      background: linear-gradient(to top, rgba(245, 208, 97, 0.2), var(--gold));
+      box-shadow: 0 0 8px var(--gold-glow);
+    }
+    .pillar::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 60px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold-glow);
+    }
+
+    .beam-wrapper {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      width: 240px;
+      height: 4px;
+      margin-left: -120px;
+      transform-origin: center center;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .beam {
+      width: 100%;
+      height: 2px;
+      background: var(--gold);
+      box-shadow: 0 0 10px var(--gold);
+      position: relative;
+    }
+
+    .fulcrum-star {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 13px;
+      height: 13px;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 12px 4px var(--gold);
+      z-index: 3;
+    }
+
+    .pan-anchor {
+      position: absolute;
+      top: 0;
+      width: 0;
+      height: 0;
+    }
+    .pan-anchor.left { left: 10px; }
+    .pan-anchor.right { right: 10px; }
+
+    .pan {
+      position: absolute;
+      top: 0;
+      left: -55px;
+      width: 110px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform-origin: top center;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .strings {
+      width: 68px;
+      height: 42px;
+      border-left: 1px dashed rgba(245, 208, 97, 0.6);
+      border-right: 1px dashed rgba(245, 208, 97, 0.6);
+      transform: perspective(60px) rotateX(25deg);
+    }
+
+    .plate {
+      width: 112px;
+      min-height: 42px;
+      background: rgba(19, 27, 46, 0.9);
+      border: 1px solid rgba(245, 208, 97, 0.5);
+      border-radius: 8px 8px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+      transition: all 0.3s ease;
+    }
+
+    .plate.cheaper {
+      border-color: var(--gold);
+      background: rgba(245, 208, 97, 0.15);
+      box-shadow: 0 0 18px var(--gold-glow);
+    }
+
+    .plate-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      max-width: 98px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .plate-unit-price {
+      font-size: 0.8rem;
+      font-weight: bold;
+      color: var(--text-main);
+    }
+    .plate.cheaper .plate-unit-price {
+      color: var(--gold);
+    }
+
+    /* 入力カードエリア（横スクロール対応） */
+    .cards-scroller {
+      display: flex;
+      gap: 10px;
+      padding: 2px 12px 4px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      z-index: 1;
+      scrollbar-width: none;
+    }
+    .cards-scroller::-webkit-scrollbar {
+      display: none;
+    }
+
+    .item-card {
+      flex: 0 0 calc(50% - 5px);
+      min-width: 156px;
+      background: var(--bg-panel);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .item-card.winner-card {
+      border-color: rgba(245, 208, 97, 0.75);
+      box-shadow: 0 0 12px rgba(245, 208, 97, 0.2);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* 編集可能な商品名エリア */
+    .name-edit-wrap {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+    }
+    .star-bullet {
+      color: var(--cyan);
+      font-size: 0.75rem;
+      flex-shrink: 0;
+    }
+    .name-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed rgba(100, 223, 223, 0.35);
+      color: var(--cyan);
+      font-size: 0.8rem;
+      font-weight: bold;
+      width: 100%;
+      min-width: 0;
+      padding: 1px 2px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+      transition: border-color 0.2s, color 0.2s;
+    }
+    .name-input::placeholder {
+      color: var(--cyan);
+      opacity: 0.95;
+    }
+    .name-input:focus {
+      border-bottom: 1px solid var(--gold);
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 4px 4px 0 0;
+    }
+    .edit-hint {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    .card-header-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .crown-icon {
+      display: none;
+      color: var(--gold);
+      font-size: 0.78rem;
+      text-shadow: 0 0 6px var(--gold);
+    }
+    .item-card.winner-card .crown-icon {
+      display: inline;
+    }
+
+    .remove-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: var(--text-muted);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      font-size: 0.75rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .remove-btn:active {
+      background: rgba(255, 143, 163, 0.3);
+      color: #ff8fa3;
+    }
+
+    /* 単価ミニ表示 */
+    .card-subrate {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      text-align: right;
+      min-height: 14px;
+    }
+    .item-card.winner-card .card-subrate {
+      color: var(--gold);
+    }
+
+    /* カスタム入力ボックス */
+    .input-box {
+      background: #0b101b;
+      border: 1.5px solid #2a3958;
+      border-radius: 8px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .input-box.active {
+      border-color: var(--gold);
+      box-shadow: 0 0 10px var(--gold-glow);
+      background: #11192c;
+    }
+
+    .input-value {
+      font-size: 1.1rem;
+      font-weight: bold;
+      color: #fff;
+      min-height: 1.35rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .input-value.placeholder {
+      color: #475569;
+      font-weight: normal;
+      font-size: 0.9rem;
+    }
+
+    .fixed-unit {
+      font-size: 0.85rem;
+      color: var(--gold);
+      font-weight: bold;
+      margin-left: 4px;
+    }
+
+    .unit-select {
+      background: #1e293b;
+      color: var(--cyan);
+      border: 1px solid rgba(100, 223, 223, 0.4);
+      border-radius: 6px;
+      padding: 2px 3px;
+      font-size: 0.82rem;
+      font-weight: bold;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* 沈み込む電卓キーパッド */
+    .keypad-area {
+      background: #0d1322;
+      border-top: 1px solid rgba(245, 208, 97, 0.2);
+      padding: 9px 12px 16px;
+      z-index: 2;
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      max-width: 440px;
+      margin: 0 auto;
+    }
+
+    .key-btn {
+      background: linear-gradient(180deg, #27354f 0%, var(--key-bg) 100%);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      height: 46px;
+      font-size: 1.2rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 0 var(--key-shadow), 0 5px 8px rgba(0,0,0,0.4);
+      transform: translateY(0);
+      transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.1s;
+    }
+
+    .key-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 0px 0 var(--key-shadow), 0 1px 2px rgba(0,0,0,0.4);
+      background: #162033;
+      color: var(--gold);
+    }
+
+    .key-btn.action-key {
+      background: linear-gradient(180deg, #2a2438 0%, #1d1829 100%);
+      color: var(--cyan);
+      font-size: 1rem;
+    }
+
+    .key-btn.clear-key {
+      background: linear-gradient(180deg, #3b232c 0%, #29161d 100%);
+      color: #ff8fa3;
+      font-size: 0.92rem;
+    }
+
+    .key-btn.next-key {
+      background: linear-gradient(180deg, #423719 0%, #2b230e 100%);
+      border-color: rgba(245, 208, 97, 0.4);
+      color: var(--gold);
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="stars"></div>
+
+  <header>
+    <h1>✦ LIBRA SCALE ✦</h1>
+    <button id="addItemBtn" class="add-btn" onclick="addItem()">＋ 比較を追加</button>
+  </header>
+
+  <!-- 天秤モチーフ表示エリア -->
+  <section class="scale-stage">
+    <div id="resultBadge" class="result-badge">値段と量を入力して比較</div>
+    
+    <div class="scale-container">
+      <div class="pillar"></div>
+      <div class="fulcrum-star"></div>
+      
+      <div id="beamWrapper" class="beam-wrapper">
+        <div class="beam"></div>
+        
+        <!-- 左のお皿（1位・最安候補） -->
+        <div class="pan-anchor left">
+          <div id="panLeft" class="pan">
+            <div class="strings"></div>
+            <div id="plateLeft" class="plate">
+              <span id="plateLabelLeft" class="plate-label">商品 A</span>
+              <span id="unitPriceLeft" class="plate-unit-price">---</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右のお皿（2位・比較対象） -->
+        <div class="pan-anchor right">
+          <div id="panRight" class="pan">
+            <div class="strings"></div>
+            <div id="plateRight" class="plate">
+              <span id="plateLabelRight" class="plate-label">商品 B</span>
+              <span id="unitPriceRight" class="plate-unit-price">---</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 商品カード一覧（動的に増減） -->
+  <section id="cardsScroller" class="cards-scroller"></section>
+
+  <!-- 沈み込む電卓キーボード -->
+  <section class="keypad-area">
+    <div class="keypad-grid">
+      <button class="key-btn" onclick="pressKey('7')">7</button>
+      <button class="key-btn" onclick="pressKey('8')">8</button>
+      <button class="key-btn" onclick="pressKey('9')">9</button>
+      <button class="key-btn action-key" onclick="backspace()">⌫</button>
+
+      <button class="key-btn" onclick="pressKey('4')">4</button>
+      <button class="key-btn" onclick="pressKey('5')">5</button>
+      <button class="key-btn" onclick="pressKey('6')">6</button>
+      <button class="key-btn clear-key" onclick="clearAll()">AC</button>
+
+      <button class="key-btn" onclick="pressKey('1')">1</button>
+      <button class="key-btn" onclick="pressKey('2')">2</button>
+      <button class="key-btn" onclick="pressKey('3')">3</button>
+      <button class="key-btn next-key" onclick="nextField()">次へ ➔</button>
+
+      <button class="key-btn" onclick="pressKey('0')">0</button>
+      <button class="key-btn" onclick="pressKey('00')">00</button>
+      <button class="key-btn" onclick="pressKey('.')">.</button>
+      <button class="key-btn clear-key" onclick="clearCurrent()">C</button>
+    </div>
+  </section>
+
+  <script>
+    const LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
+    let nextId = 1;
+
+    // 比較アイテムリスト（nameが空文字のときはデフォルトの「商品 A」等を表示）
+    let items = [
+      { id: nextId++, name: '', price: '', qty: '', unit: 'g' },
+      { id: nextId++, name: '', price: '', qty: '', unit: 'g' }
+    ];
+
+    let activeTarget = { itemId: items[0].id, type: 'price' };
+
+    // メカニカルクリック音
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function playClickSound() {
+      try {
+        if (!audioCtx) audioCtx = new AudioContext();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(120, audioCtx.currentTime + 0.03);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.035);
+      } catch (e) {}
+    }
+
+    // 表示用の商品名を取得（未入力時は「商品 A」など）
+    function getItemDisplayName(item, index) {
+      const trimmed = (item.name || '').trim();
+      if (trimmed) return trimmed;
+      return `商品 ${LABELS[index] || (index + 1)}`;
+    }
+
+    // 商品名の変更ハンドラ
+    function changeName(itemId, value) {
+      const item = items.find(i => i.id === itemId);
+      if (item) {
+        item.name = value;
+        calculate();
+      }
+    }
+
+    // 比較対象の追加（最大6個）
+    function addItem() {
+      if (items.length >= LABELS.length) return;
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(12);
+
+      const newItem = {
+        id: nextId++,
+        name: '',
+        price: '',
+        qty: '',
+        unit: items[0] ? items[0].unit : 'g'
+      };
+      items.push(newItem);
+      activeTarget = { itemId: newItem.id, type: 'price' };
+
+      renderCards();
+      calculate();
+
+      const scroller = document.getElementById('cardsScroller');
+      setTimeout(() => {
+        scroller.scrollLeft = scroller.scrollWidth;
+      }, 30);
+    }
+
+    // 比較対象の削除（最低2個は残す）
+    function removeItem(id, event) {
+      event.stopPropagation();
+      if (items.length <= 2) return;
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(15);
+
+      const idx = items.findIndex(item => item.id === id);
+      items = items.filter(item => item.id !== id);
+
+      if (activeTarget.itemId === id) {
+        const fallback = items[Math.max(0, idx - 1)];
+        activeTarget = { itemId: fallback.id, type: 'price' };
+      }
+
+      renderCards();
+      calculate();
+    }
+
+    // 入力欄の選択
+    function selectField(itemId, type) {
+      // 名前入力欄にフォーカスが当たっていたら外して電卓入力に戻す
+      if (document.activeElement && document.activeElement.classList.contains('name-input')) {
+        document.activeElement.blur();
+      }
+      activeTarget = { itemId, type };
+      updateFocusUI();
+    }
+
+    // 単位変更
+    function changeUnit(itemId, value) {
+      const item = items.find(i => i.id === itemId);
+      if (item) {
+        item.unit = value;
+        calculate();
+      }
+    }
+
+    // 次の入力欄へ移動
+    function nextField() {
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(10);
+
+      const idx = items.findIndex(i => i.id === activeTarget.itemId);
+      if (idx === -1) return;
+
+      if (activeTarget.type === 'price') {
+        activeTarget.type = 'qty';
+      } else {
+        const nextIdx = (idx + 1) % items.length;
+        activeTarget = { itemId: items[nextIdx].id, type: 'price' };
+
+        const cardEl = document.getElementById(`card-${items[nextIdx].id}`);
+        if (cardEl) {
+          cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+      }
+      updateFocusUI();
+    }
+
+    // キー入力
+    function pressKey(char) {
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(12);
+
+      const item = items.find(i => i.id === activeTarget.itemId);
+      if (!item) return;
+
+      let current = item[activeTarget.type];
+      if (char === '.' && current.includes('.')) return;
+      if (current === '0' && char !== '.') current = '';
+      if (current === '' && char === '00') char = '0';
+      if (current === '' && char === '.') char = '0.';
+      if (current.length >= 8) return;
+
+      item[activeTarget.type] = current + char;
+      updateValuesUI();
+      calculate();
+    }
+
+    function backspace() {
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(10);
+      const item = items.find(i => i.id === activeTarget.itemId);
+      if (!item) return;
+      item[activeTarget.type] = item[activeTarget.type].slice(0, -1);
+      updateValuesUI();
+      calculate();
+    }
+
+    function clearCurrent() {
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(15);
+      const item = items.find(i => i.id === activeTarget.itemId);
+      if (!item) return;
+      item[activeTarget.type] = '';
+      updateValuesUI();
+      calculate();
+    }
+
+    function clearAll() {
+      playClickSound();
+      if (navigator.vibrate) navigator.vibrate(20);
+      items.forEach(item => {
+        item.price = '';
+        item.qty = '';
+      });
+      activeTarget = { itemId: items[0].id, type: 'price' };
+      updateValuesUI();
+      updateFocusUI();
+      calculate();
+    }
+
+    // HTMLエスケープ用
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // カード全体のDOM生成
+    function renderCards() {
+      const scroller = document.getElementById('cardsScroller');
+      const addBtn = document.getElementById('addItemBtn');
+      addBtn.disabled = items.length >= LABELS.length;
+
+      scroller.innerHTML = items.map((item, index) => {
+        const defaultName = `商品 ${LABELS[index] || (index + 1)}`;
+        const canRemove = items.length > 2;
+        return `
+          <div id="card-${item.id}" class="item-card">
+            <div class="card-header">
+              <div class="name-edit-wrap">
+                <span class="star-bullet">★</span>
+                <input
+                  type="text"
+                  class="name-input"
+                  maxlength="12"
+                  value="${escapeHtml(item.name)}"
+                  placeholder="${defaultName}"
+                  aria-label="商品名"
+                  onclick="event.stopPropagation()"
+                  oninput="changeName(${item.id}, this.value)"
+                  onkeydown="if(event.key==='Enter') this.blur()"
+                />
+                <span class="edit-hint">✎</span>
+              </div>
+              <div class="card-header-right">
+                <span class="crown-icon">👑こっちのほうがお得</span>
+                ${canRemove ? `<button class="remove-btn" onclick="removeItem(${item.id}, event)">×</button>` : ''}
+              </div>
+            </div>
+            <div id="box-price-${item.id}" class="input-box" onclick="selectField(${item.id}, 'price')">
+              <span id="val-price-${item.id}" class="input-value placeholder">値段</span>
+              <span class="fixed-unit">円</span>
+            </div>
+            <div id="box-qty-${item.id}" class="input-box" onclick="selectField(${item.id}, 'qty')">
+              <span id="val-qty-${item.id}" class="input-value placeholder">量</span>
+              <select class="unit-select" onclick="event.stopPropagation()" onchange="changeUnit(${item.id}, this.value)">
+                <option value="g" ${item.unit === 'g' ? 'selected' : ''}>g</option>
+                <option value="kg" ${item.unit === 'kg' ? 'selected' : ''}>kg</option>
+                <option value="ko" ${item.unit === 'ko' ? 'selected' : ''}>個</option>
+                <option value="ml" ${item.unit === 'ml' ? 'selected' : ''}>ml</option>
+                <option value="l" ${item.unit === 'l' ? 'selected' : ''}>L</option>
+              </select>
+            </div>
+            <div id="subrate-${item.id}" class="card-subrate">---</div>
+          </div>
+        `;
+      }).join('');
+
+      updateValuesUI();
+      updateFocusUI();
+    }
+
+    function updateFocusUI() {
+      items.forEach(item => {
+        const pBox = document.getElementById(`box-price-${item.id}`);
+        const qBox = document.getElementById(`box-qty-${item.id}`);
+        if (!pBox || !qBox) return;
+
+        pBox.classList.toggle('active', activeTarget.itemId === item.id && activeTarget.type === 'price');
+        qBox.classList.toggle('active', activeTarget.itemId === item.id && activeTarget.type === 'qty');
+      });
+    }
+
+    function updateValuesUI() {
+      items.forEach(item => {
+        const pEl = document.getElementById(`val-price-${item.id}`);
+        const qEl = document.getElementById(`val-qty-${item.id}`);
+        if (!pEl || !qEl) return;
+
+        if (item.price === '') {
+          pEl.textContent = '値段';
+          pEl.classList.add('placeholder');
+        } else {
+          pEl.textContent = item.price;
+          pEl.classList.remove('placeholder');
+        }
+
+        if (item.qty === '') {
+          qEl.textContent = '量';
+          qEl.classList.add('placeholder');
+        } else {
+          qEl.textContent = item.qty;
+          qEl.classList.remove('placeholder');
+        }
+      });
+    }
+
+    function normalizeQty(qty, unit) {
+      if (unit === 'kg' || unit === 'l') return qty * 1000;
+      return qty;
+    }
+
+    function formatRateText(rate, unit) {
+      const suffix = unit === 'ko' ? '1個' : '100' + (unit === 'kg' ? 'g' : unit === 'l' ? 'ml' : unit);
+      return `${rate.toFixed(1)}円 / ${suffix}`;
+    }
+
+    // 比較計算と天秤アニメーション
+    function calculate() {
+      const beam = document.getElementById('beamWrapper');
+      const panLeft = document.getElementById('panLeft');
+      const panRight = document.getElementById('panRight');
+      const plateLeft = document.getElementById('plateLeft');
+      const plateRight = document.getElementById('plateRight');
+      const labelLeft = document.getElementById('plateLabelLeft');
+      const labelRight = document.getElementById('plateLabelRight');
+      const priceLeft = document.getElementById('unitPriceLeft');
+      const priceRight = document.getElementById('unitPriceRight');
+      const badge = document.getElementById('resultBadge');
+
+      plateLeft.classList.remove('cheaper');
+      plateRight.classList.remove('cheaper');
+      badge.classList.remove('win');
+
+      // 各商品の単価を計算
+      const evaluated = items.map((item, idx) => {
+        const p = parseFloat(item.price);
+        const q = parseFloat(item.qty);
+        const cardEl = document.getElementById(`card-${item.id}`);
+        const subEl = document.getElementById(`subrate-${item.id}`);
+        const displayName = getItemDisplayName(item, idx);
+        if (cardEl) cardEl.classList.remove('winner-card');
+
+        if (p > 0 && q > 0) {
+          const norm = normalizeQty(q, item.unit);
+          const mult = item.unit === 'ko' ? 1 : 100;
+          const rate = (p / norm) * mult;
+          if (subEl) subEl.textContent = formatRateText(rate, item.unit);
+          return { ...item, index: idx, displayName, rate };
+        } else {
+          if (subEl) subEl.textContent = '---';
+          return { ...item, index: idx, displayName, rate: null };
+        }
+      });
+
+      const valid = evaluated.filter(e => e.rate !== null);
+
+      // 入力が1つ以下のとき
+      if (valid.length < 2) {
+        const first = evaluated[0];
+        const second = evaluated[1];
+        labelLeft.textContent = first.displayName;
+        priceLeft.textContent = first.rate !== null ? formatRateText(first.rate, first.unit) : '---';
+        labelRight.textContent = second.displayName;
+        priceRight.textContent = second.rate !== null ? formatRateText(second.rate, second.unit) : '---';
+
+        beam.style.transform = `rotate(0deg)`;
+        panLeft.style.transform = `rotate(0deg)`;
+        panRight.style.transform = `rotate(0deg)`;
+        badge.textContent = '値段と量を入力して比較';
+        return;
+      }
+
+      // 単価が安い順にソート
+      const sorted = [...valid].sort((a, b) => a.rate - b.rate);
+      const best = sorted[0];
+      const runnerUp = sorted[1];
+
+      let leftItem, rightItem;
+      if (items.length === 2 && valid.length === 2) {
+        leftItem = valid[0];
+        rightItem = valid[1];
+      } else {
+        leftItem = best;
+        rightItem = runnerUp;
+      }
+
+      labelLeft.textContent = leftItem.displayName;
+      priceLeft.textContent = formatRateText(leftItem.rate, leftItem.unit);
+      labelRight.textContent = rightItem.displayName;
+      priceRight.textContent = formatRateText(rightItem.rate, rightItem.unit);
+
+      // 角度計算
+      const diffRatio = (rightItem.rate - leftItem.rate) / Math.max(leftItem.rate, rightItem.rate);
+      let angle = Math.max(-16, Math.min(16, diffRatio * -45));
+
+      if (Math.abs(best.rate - runnerUp.rate) < 0.01) {
+        angle = 0;
+        badge.textContent = `✦ ${best.displayName} と ${runnerUp.displayName} は同率1位 ✦`;
+      } else {
+        const bestCard = document.getElementById(`card-${best.id}`);
+        if (bestCard) bestCard.classList.add('winner-card');
+        badge.classList.add('win');
+
+        if (leftItem.id === best.id) {
+          if (angle > -5) angle = -6;
+          plateLeft.classList.add('cheaper');
+        } else {
+          if (angle < 5) angle = 6;
+          plateRight.classList.add('cheaper');
+        }
+
+        const diff = (runnerUp.rate - best.rate).toFixed(1);
+        badge.textContent = `✦ ${best.displayName} が最安！（2位より ${diff}円安い）`;
+      }
+
+      beam.style.transform = `rotate(${angle}deg)`;
+      panLeft.style.transform = `rotate(${-angle}deg)`;
+      panRight.style.transform = `rotate(${-angle}deg)`;
+    }
+
+    // 初期描画
+    renderCards();
+  </script>
+</body>
+</html>
