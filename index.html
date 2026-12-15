@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>価格比較</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Libra Price - 星座の天秤 価格比較</title>
   <style>
     :root {
       --bg-night: #090d16;
@@ -23,8 +23,16 @@
       margin: 0;
       padding: 0;
       user-select: none;
+      -webkit-user-select: none;
       -webkit-tap-highlight-color: transparent;
+      /* ダブルタップズームを無効化し、タップ反応を即時化 */
+      touch-action: manipulation;
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    }
+
+    html, body {
+      touch-action: manipulation;
+      overscroll-behavior: none;
     }
 
     body {
@@ -271,6 +279,7 @@
       padding: 2px 12px 4px;
       overflow-x: auto;
       scroll-behavior: smooth;
+      touch-action: pan-x;
       z-index: 1;
       scrollbar-width: none;
     }
@@ -322,9 +331,12 @@
       border: none;
       border-bottom: 1px dashed rgba(100, 223, 223, 0.35);
       color: var(--cyan);
-      font-size: 0.8rem;
+      font-size: 16px; /* iOS Safariの入力フォーカス時ズーム防止のため16pxベースにして縮小表示 */
+      transform: scale(0.82);
+      transform-origin: left center;
       font-weight: bold;
-      width: 100%;
+      width: 120%;
+      margin-right: -20%;
       min-width: 0;
       padding: 1px 2px;
       outline: none;
@@ -455,6 +467,7 @@
       padding: 9px 12px 16px;
       z-index: 2;
       box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.6);
+      touch-action: none; /* キーパッド上の拡大・スクロールを完全無効化 */
     }
 
     .keypad-grid {
@@ -480,6 +493,7 @@
       box-shadow: 0 4px 0 var(--key-shadow), 0 5px 8px rgba(0,0,0,0.4);
       transform: translateY(0);
       transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.1s;
+      touch-action: manipulation;
     }
 
     .key-btn:active {
@@ -583,10 +597,28 @@
   </section>
 
   <script>
+    // モバイルブラウザでのダブルタップ拡大・ピンチ拡大を強力に防止
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', function (event) {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 350) {
+        // テキスト入力やセレクトボックス以外の連打ズームをブロック
+        if (!event.target.closest('input') && !event.target.closest('select')) {
+          event.preventDefault();
+          event.target.click();
+        }
+      }
+      lastTouchEnd = now;
+    }, { passive: false });
+
+    document.addEventListener('gesturestart', function (e) {
+      e.preventDefault();
+    });
+
     const LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
     let nextId = 1;
 
-    // 比較アイテムリスト（nameが空文字のときはデフォルトの「商品 A」等を表示）
+    // 比較アイテムリスト
     let items = [
       { id: nextId++, name: '', price: '', qty: '', unit: 'g' },
       { id: nextId++, name: '', price: '', qty: '', unit: 'g' }
@@ -618,14 +650,12 @@
       } catch (e) {}
     }
 
-    // 表示用の商品名を取得（未入力時は「商品 A」など）
     function getItemDisplayName(item, index) {
       const trimmed = (item.name || '').trim();
       if (trimmed) return trimmed;
       return `商品 ${LABELS[index] || (index + 1)}`;
     }
 
-    // 商品名の変更ハンドラ
     function changeName(itemId, value) {
       const item = items.find(i => i.id === itemId);
       if (item) {
@@ -634,7 +664,6 @@
       }
     }
 
-    // 比較対象の追加（最大6個）
     function addItem() {
       if (items.length >= LABELS.length) return;
       playClickSound();
@@ -659,7 +688,6 @@
       }, 30);
     }
 
-    // 比較対象の削除（最低2個は残す）
     function removeItem(id, event) {
       event.stopPropagation();
       if (items.length <= 2) return;
@@ -678,9 +706,7 @@
       calculate();
     }
 
-    // 入力欄の選択
     function selectField(itemId, type) {
-      // 名前入力欄にフォーカスが当たっていたら外して電卓入力に戻す
       if (document.activeElement && document.activeElement.classList.contains('name-input')) {
         document.activeElement.blur();
       }
@@ -688,7 +714,6 @@
       updateFocusUI();
     }
 
-    // 単位変更
     function changeUnit(itemId, value) {
       const item = items.find(i => i.id === itemId);
       if (item) {
@@ -697,7 +722,6 @@
       }
     }
 
-    // 次の入力欄へ移動
     function nextField() {
       playClickSound();
       if (navigator.vibrate) navigator.vibrate(10);
@@ -719,7 +743,6 @@
       updateFocusUI();
     }
 
-    // キー入力
     function pressKey(char) {
       playClickSound();
       if (navigator.vibrate) navigator.vibrate(12);
@@ -772,7 +795,6 @@
       calculate();
     }
 
-    // HTMLエスケープ用
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -781,7 +803,6 @@
         .replace(/>/g, '&gt;');
     }
 
-    // カード全体のDOM生成
     function renderCards() {
       const scroller = document.getElementById('cardsScroller');
       const addBtn = document.getElementById('addItemBtn');
@@ -809,7 +830,7 @@
                 <span class="edit-hint">✎</span>
               </div>
               <div class="card-header-right">
-                <span class="crown-icon">👑こっちのほうがお得</span>
+                <span class="crown-icon">👑1位</span>
                 ${canRemove ? `<button class="remove-btn" onclick="removeItem(${item.id}, event)">×</button>` : ''}
               </div>
             </div>
@@ -881,7 +902,6 @@
       return `${rate.toFixed(1)}円 / ${suffix}`;
     }
 
-    // 比較計算と天秤アニメーション
     function calculate() {
       const beam = document.getElementById('beamWrapper');
       const panLeft = document.getElementById('panLeft');
@@ -898,7 +918,6 @@
       plateRight.classList.remove('cheaper');
       badge.classList.remove('win');
 
-      // 各商品の単価を計算
       const evaluated = items.map((item, idx) => {
         const p = parseFloat(item.price);
         const q = parseFloat(item.qty);
@@ -921,7 +940,6 @@
 
       const valid = evaluated.filter(e => e.rate !== null);
 
-      // 入力が1つ以下のとき
       if (valid.length < 2) {
         const first = evaluated[0];
         const second = evaluated[1];
@@ -937,7 +955,6 @@
         return;
       }
 
-      // 単価が安い順にソート
       const sorted = [...valid].sort((a, b) => a.rate - b.rate);
       const best = sorted[0];
       const runnerUp = sorted[1];
@@ -956,7 +973,6 @@
       labelRight.textContent = rightItem.displayName;
       priceRight.textContent = formatRateText(rightItem.rate, rightItem.unit);
 
-      // 角度計算
       const diffRatio = (rightItem.rate - leftItem.rate) / Math.max(leftItem.rate, rightItem.rate);
       let angle = Math.max(-16, Math.min(16, diffRatio * -45));
 
@@ -985,7 +1001,6 @@
       panRight.style.transform = `rotate(${-angle}deg)`;
     }
 
-    // 初期描画
     renderCards();
   </script>
 </body>
